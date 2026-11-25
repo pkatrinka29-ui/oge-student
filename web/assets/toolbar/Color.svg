@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="24px" height="24px" viewBox="0 0 24 24" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>Icon/Product/Color Tile</title>
+    <g id="Icon/Product/Color-Tile" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="Container-/-Radius-/-Rounded-/-All-side--Copy-2">
+            <path d="M12,0.5 C15.1756373,0.5 18.0506373,1.78718134 20.131728,3.86827202 C22.2128187,5.94936269 23.5,8.82436269 23.5,12 C23.5,15.1756373 22.2128187,18.0506373 20.131728,20.131728 C18.0506373,22.2128187 15.1756373,23.5 12,23.5 C8.82436269,23.5 5.94936269,22.2128187 3.86827202,20.131728 C1.78718134,18.0506373 0.5,15.1756373 0.5,12 C0.5,8.82436269 1.78718134,5.94936269 3.86827202,3.86827202 C5.94936269,1.78718134 8.82436269,0.5 12,0.5 Z" id="Back-layer---Style-🌈" stroke="#D4D4D4" fill="#FFFFFF"></path>
+            <path d="M12,3 C16.9705627,3 21,7.02943725 21,12 C21,16.9705627 16.9705627,21 12,21 C7.02943725,21 3,16.9705627 3,12 C3,7.02943725 7.02943725,3 12,3 Z" id="Front-layer---Style-🌈" fill="#323232"></path>
+        </g>
+    </g>
+</svg>
