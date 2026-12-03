@@ -6,7 +6,7 @@ import {cleanDocument} from './document-layout.mjs';
 import {gradeBlock,manualTotal} from './grading.mjs';
 import {renderListening,renderOral,oralTitle,examInput} from './student-layout.mjs';
 import {renderPresentation,markedText} from './presentation-layout.mjs';
-import {beginParallelCapture} from './audio-session.mjs';
+import {beginParallelCapture} from './audio-session.mjs?v=20261203';
 import {loadResponseWindows,questionProgress,renderOralCriteria} from './oral-tools.mjs';
 import {readRecording,saveRecording} from './recording-store.mjs';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -17,8 +17,14 @@ const studentMode=true;
 if(studentMode)document.body.classList.add('student-mode');
 let course,kimId=1,sectionId='listening',blockIndex=0,teacher=false,focus=false,zoom=100;
 let attempts=safeRead('oge-student:attempts',{}),keyConfig={},notes=safeRead('oge-student:notes',{}),audioConfig={};
+// Clear only obsolete selections that reproduce the former incorrect defaults.
+if(!safeRead('oge-student:interview-audit-20261203',false)){
+ const obsolete={3:'7 City, town, village.mp3',6:'10 Daily routines.mp3',7:'10 Daily routines.mp3',8:'11 Eating habits.mp3',17:'2 Holidays and special days.mp3',22:'16 Mobile phones.mp3',26:'1 School.mp3'};
+ for(const [number,file] of Object.entries(obsolete)){const id='interview-kim-'+number;if(audioConfig[id]?.file===file)delete audioConfig[id]}
+ try{localStorage.setItem('oge-student:audio',JSON.stringify(audioConfig));localStorage.setItem('oge-student:interview-audit-20261203','true')}catch{}
+}
 let currentView='home',timer={left:1800,deadline:null},timerHandle,recorder=null,recStream=null,recChunks=[],recUrls={},recId=null;
-let recBusy=false,recStartedAt=0,recMime={},showAssistantQuestions=false;
+let recBusy=false,recStartedAt=0,recMime={},showAssistantQuestions=false,assistantPlaybackBlocked=false;
 let recBlobs={},recSaved={},recLoaded=new Set(),responseWindows=[],timingRequest=0;
 const player=createFloatingPlayer();
 const recordingKey=id=>`${kimId}:${id}`;
@@ -100,7 +106,7 @@ function renderCheckControls(b,checked){
 function renderRecording(b){
  const key=recordingKey(b.id),active=recId===b.id,busy=recBusy&&!active,interview=b.type==='interview',file=audioConfig[b.id]?.file??b.audio;
  const ready=!!recUrls[key]&&!recBusy,ext=(recMime[key]??'').includes('mp4')?'m4a':(recMime[key]??'').includes('ogg')?'ogg':(recMime[key]??'').includes('wav')?'wav':'webm';
- return `<section class="recording-panel"><div class="task-label">ВАШ УСТНЫЙ ОТВЕТ</div><h3>${interview?'Опрос и запись':'Запись ответа'}</h3><p>${interview?'Слушайте вопрос, после сигнала отвечайте. Микрофон записывает весь опрос непрерывно.':'Прочитайте задание. Нажмите кнопку и произнесите ответ вслух.'}</p><div class="rec-control"><button id="record" class="${active?'recording':'primary'}" ${busy||interview&&!file?'disabled':''}>${active?'■ Остановить запись':interview?'● Начать опрос и запись':'● Записать ответ'}</button><span class="recording-time" role="status">${active?'Идёт запись · 00:00':''}</span><button id="listen-recording" ${ready?'':'disabled'}>▶ Переслушать свою запись</button>${recUrls[key]?`<audio class="recorded-answer" controls src="${recUrls[key]}" aria-label="Моя запись"></audio>`:''}<button id="save-recording" ${ready&&!recSaved[key]?'':'disabled'}>${recSaved[key]?'✓ Сохранено в приложении':'Сохранить в приложении'}</button><button id="download-recording" ${ready?'':'disabled'} data-recording-name="KIM-${kimId}-${b.id}.${ext}">Скачать мою запись</button></div><p class="source-meta">После записи: переслушайте → сохраните в приложении или скачайте файл. Сохранённый ответ доступен в этом браузере после перезапуска.</p></section>`;
+ return `<section class="recording-panel"><div class="task-label">ВАШ УСТНЫЙ ОТВЕТ</div><h3>${interview?'Опрос и запись':'Запись ответа'}</h3><p>${interview?'Слушайте вопрос, после сигнала отвечайте. Микрофон записывает весь опрос непрерывно.':'Прочитайте задание. Нажмите кнопку и произнесите ответ вслух.'}</p><div class="rec-control"><button id="record" class="${active?'recording':'primary'}" ${busy||interview&&!file?'disabled':''}>${active?'■ Остановить запись':interview?'● Начать опрос и запись':'● Записать ответ'}</button><span class="recording-time" role="status">${active?'Идёт запись · 00:00':''}</span>${active&&interview&&assistantPlaybackBlocked?`<button id="resume-assistant" class="primary">▶ Включить вопросы</button><p class="notice">Запись идёт. Нажмите кнопку, чтобы запустить вопросы.</p>`:''}<button id="listen-recording" ${ready?'':'disabled'}>▶ Переслушать свою запись</button>${recUrls[key]?`<audio class="recorded-answer" controls src="${recUrls[key]}" aria-label="Моя запись"></audio>`:''}<button id="save-recording" ${ready&&!recSaved[key]?'':'disabled'}>${recSaved[key]?'✓ Сохранено в приложении':'Сохранить в приложении'}</button><button id="download-recording" ${ready?'':'disabled'} data-recording-name="KIM-${kimId}-${b.id}.${ext}">Скачать мою запись</button></div><p class="source-meta">После записи: переслушайте → сохраните в приложении или скачайте файл. Сохранённый ответ доступен в этом браузере после перезапуска.</p></section>`;
 }
 async function restoreRecording(){
  const b=block();if(!oralTitle(b.type))return;const key=recordingKey(b.id);
@@ -170,6 +176,7 @@ function bind(){
  $('#edit-keys')?.addEventListener('click',editKeys);$('#choose-missing-audio')?.addEventListener('click',chooseAudio);$('#toggle-missing-questions')?.addEventListener('click',()=>{showAssistantQuestions=!showAssistantQuestions;render()});
  $('#record')?.addEventListener('click',()=>recorder?.state==='recording'?stopRecording():startRecording());
  $('#presentation-record')?.addEventListener('click',()=>$('#record')?.click());
+ $('#resume-assistant')?.addEventListener('click',async()=>{try{await $('#assistant-audio').play();assistantPlaybackBlocked=false;render()}catch{toast('Нажмите воспроизведение на аудиоплеере задания.')}});
  $('#presentation-download')?.addEventListener('click',()=>$('#download-recording')?.click());
  $('#download-recording')?.addEventListener('click',()=>{const id=recordingKey(block().id);if(!recUrls[id]||recBusy)return;const a=document.createElement('a');a.href=recUrls[id];a.download=$('#download-recording').dataset.recordingName;a.click()});
  $('#listen-recording')?.addEventListener('click',()=>{const audio=$('.recorded-answer');if(audio){audio.currentTime=0;audio.play().catch(()=>toast('Нажмите воспроизведение на плеере записи.'))}});
@@ -223,7 +230,8 @@ async function startRecording(){
    recMime[key]=session.mimeType;recBlobs[key]=new Blob(chunks,{type:session.mimeType});recUrls[key]=URL.createObjectURL(recBlobs[key]);recSaved[key]=false;
    stream.getTracks().forEach(track=>track.stop());recId=null;recBusy=false;render();toast('Запись готова. Её можно скачать.');
   };
-  await beginParallelCapture(session,{onStarted:render,getAudio:()=>withAssistant?$('#assistant-audio'):null});
+  assistantPlaybackBlocked=false;
+  await beginParallelCapture(session,{onStarted:render,getAudio:()=>withAssistant?$('#assistant-audio'):null,onPlaybackBlocked:()=>{assistantPlaybackBlocked=true;render();toast('Запись идёт. Нажмите «Включить вопросы».')}});
  }catch(error){
   $('.audio-player audio')?.pause();
   if(recorder?.state==='recording')recorder.stop();else{recStream?.getTracks().forEach(track=>track.stop());recId=null;recBusy=false;render()}
@@ -234,7 +242,7 @@ function stopRecording(){if(block().type==='interview')$('#assistant-audio')?.pa
 function updateRecordingTime(){if(!recId)return;const seconds=Math.floor((Date.now()-recStartedAt)/1000),time=`${Math.floor(seconds/60).toString().padStart(2,'0')}:${(seconds%60).toString().padStart(2,'0')}`;$$('.recording-time').forEach(el=>el.textContent='Идёт запись · '+time)}
 function download(name,text){const u=URL.createObjectURL(new Blob([text],{type:'application/json;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 window.addEventListener('beforeunload',e=>{if(recorder?.state==='recording'){e.preventDefault();e.returnValue=''}});
-try{const response=await fetch('./data/course.json');if(!response.ok)throw Error(response.status);course=await response.json();const params=new URLSearchParams(location.hash.slice(1));kimId=Math.max(1,Math.min(course.practice?31:30,+params.get('kim')||1));sectionId=params.get('section')||'listening';if(!kim().sections.some(s=>s.id===sectionId))sectionId=kim().sections[0].id;blockIndex=Math.max(0,Math.min(section().blocks.length-1,+params.get('block')||0));resetTimer();currentView=params.has('kim')?'lesson':'home';render();timerHandle=setInterval(()=>{updateTimer();updateRecordingTime()},1000)}catch(e){$('#app').innerHTML='<p class="boot">Не удалось загрузить материалы. Запустите приложение через Start_OGE.cmd.</p>';console.error(e)}
+try{const response=await fetch('./data/course.json?v=20261203');if(!response.ok)throw Error(response.status);course=await response.json();const params=new URLSearchParams(location.hash.slice(1));kimId=Math.max(1,Math.min(course.practice?31:30,+params.get('kim')||1));sectionId=params.get('section')||'listening';if(!kim().sections.some(s=>s.id===sectionId))sectionId=kim().sections[0].id;blockIndex=Math.max(0,Math.min(section().blocks.length-1,+params.get('block')||0));resetTimer();currentView=params.has('kim')?'lesson':'home';render();timerHandle=setInterval(()=>{updateTimer();updateRecordingTime()},1000)}catch(e){$('#app').innerHTML='<p class="boot">Не удалось загрузить материалы. Запустите приложение через Start_OGE.cmd.</p>';console.error(e)}
 
 window.addEventListener('resize',()=>{const h=document.querySelector('header');if(h)document.documentElement.style.setProperty('--header-height',h.offsetHeight+'px')});
 
